@@ -603,8 +603,8 @@ def decide(item: dict, cfg: dict, verdict: dict | None = None, sig: dict | None 
         elif soft and not reasons and not account["trusted"] and (approved or reviewed):
             # Only the judge's impression, and a committer read the change and approved it or asked for changes:
             # the reminder would add nothing. The account rules are different: when they trip, the policy is
-            # pointed out whoever reviewed, unless a committer approved before any reminder (next), and the flag
-            # stays until the author confirms their oversight.
+            # pointed out whoever reviewed, unless a committer approved before any reminder, and the flag stays
+            # until the author confirms their oversight.
             notes.append(f"soft accountability signals, but a committer {'approved the change' if approved else 'is reviewing the change'}: "
                          + "; ".join(soft))
         elif reasons and not account["trusted"] and approved and "accountability" not in prev_codes \
@@ -612,7 +612,7 @@ def decide(item: dict, cfg: dict, verdict: dict | None = None, sig: dict | None 
             # The account rules trip, but a committer approved the current change before any reminder was posted:
             # they read it and vouched for it. A public remark about the author's profile adds nothing for that
             # reviewer, so the signals are a note for the maintainers. A reminder already posted is not taken back.
-            notes.append("accountability signals, but a committer approved the change before any reminder: "
+            notes.append("accountability signals, but a committer approved the change and no reminder is open: "
                          + "; ".join(reasons + soft))
         elif (reasons or soft) and not account["trusted"]:
             answered = v["confirmed_oversight"] and "accountability" in prev_codes

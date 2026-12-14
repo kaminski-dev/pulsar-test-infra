@@ -481,7 +481,11 @@ class Rules(unittest.TestCase):
         # A reminder posted before the approval stays, with its flag, until the author confirms their oversight.
         posted = {"requests": ["accountability"], "round": 1}
         p = self.plan(pr(author=quiet, reviews=approval, previous=posted, labels=[L["waiting"], L["accountability"]]), None)
-        self.assertEqual((p["flags"], p["comment"], p["state"]), (["accountability"], None, "waiting"))
+        self.assertEqual((codes(p), p["flags"], p["comment"], p["state"]), (["accountability"], ["accountability"], None, "waiting"))
+        # So does a reminder whose label is gone, and a flag that was put on by hand.
+        for item in (pr(author=quiet, reviews=approval, previous=posted), pr(author=quiet, reviews=approval, labels=[L["accountability"]])):
+            p = self.plan(item, None)
+            self.assertEqual((codes(p), p["flags"]), (["accountability"], ["accountability"]))
         # A committer's question about automation still holds the PR until the author answers it.
         asked = [comment("erin", "Are you a bot? Please follow the community rules.", is_committer=True, created_at=ago(4))]
         p = self.plan(pr(author=quiet, reviews=approval, comments=asked), None)
