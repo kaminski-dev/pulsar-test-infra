@@ -412,11 +412,11 @@ class Rules(unittest.TestCase):
                     "runs": 0, "conclusion": "none"}]
         self.assertIn("fork-ci-not-run", codes(self.plan(pr(fork_ci=no_runs, ci_state="FAILURE", last_commit_at=ago(1)), None)))
         self.assertNotIn("fork-ci-not-run", codes(self.plan(pr(fork_ci=no_runs, ci_state="FAILURE", last_commit_at=ago(200)), None)))
-        # The account rules trip: the policy is pointed out in a comment whoever reviewed or approved (#27678), and
-        # the flag stays until the author confirms their oversight.
+        # The account rules trip: the policy is pointed out in a comment whoever reviewed, or approved an earlier
+        # commit only (#27678), and the flag stays until the author confirms their oversight.
         spread = author(profile={**author()["profile"], "repos_with_prs": 69})
         for state in ("CHANGES_REQUESTED", "APPROVED"):
-            review = [comment("dave", "Looks right.", state=state, is_committer=True)]
+            review = [comment("dave", "Looks right.", state=state, is_committer=True, commit="0123456789ab")]
             p = self.plan(pr(author=spread, reviews=review), None)
             self.assertIn("accountability", codes(p))
             self.assertIn("https://www.apache.org/legal/generative-tooling.html", p["comment"])
@@ -457,6 +457,35 @@ class Rules(unittest.TestCase):
         # A maintainer took the flag off: the tool does not put it back or ask again.
         p = self.plan(pr(author=spread, previous=posted, accountability_lifted=True), None)
         self.assertEqual((p["flags"], codes(p)), ([], []))
+
+    def test_committer_approval_before_the_reminder(self):
+        codes = lambda p: [r["code"] for r in p["requests"]]  # noqa: E731
+        quiet = author(profile={**author()["profile"], "public_contributions": 2})
+        approval = [comment("dave", "", state="APPROVED", is_committer=True, commit="abc123def4567890")]
+        # A committer approved the change before any reminder was posted: they read it and vouched for it. The
+        # account signals go to the maintainers' notes, and nothing is said about the author's profile.
+        p = self.plan(pr(author=quiet, reviews=approval), None)
+        self.assertEqual((codes(p), p["flags"], p["comment"], p["state"]), ([], [], None, "passed"))
+        self.assertTrue(any("(2 public contributions)" in n for n in p["notes"]))
+        self.assertEqual(p["score"], self.plan(pr(reviews=approval), None)["score"])
+        # Without that approval the reminder is posted: no review, a request for changes, an approval of an
+        # earlier commit only, an approval while another committer's request for changes waits, or the approval
+        # of someone who is not a committer.
+        for reviews in ([], [comment("dave", "", state="CHANGES_REQUESTED", is_committer=True)],
+                        [comment("dave", "", state="APPROVED", is_committer=True, commit="0123456789ab")],
+                        approval + [comment("erin", "", state="CHANGES_REQUESTED", is_committer=True, created_at=ago(0.5))],
+                        [comment("carol", "", state="APPROVED", commit="abc123def4567890")]):
+            p = self.plan(pr(author=quiet, reviews=reviews), None)
+            self.assertEqual((codes(p), p["flags"], p["state"]), (["accountability"], ["accountability"], "waiting"))
+            self.assertIn("(2 public contributions)", p["comment"])
+        # A reminder posted before the approval stays, with its flag, until the author confirms their oversight.
+        posted = {"requests": ["accountability"], "round": 1}
+        p = self.plan(pr(author=quiet, reviews=approval, previous=posted, labels=[L["waiting"], L["accountability"]]), None)
+        self.assertEqual((p["flags"], p["comment"], p["state"]), (["accountability"], None, "waiting"))
+        # A committer's question about automation still holds the PR until the author answers it.
+        asked = [comment("erin", "Are you a bot? Please follow the community rules.", is_committer=True, created_at=ago(4))]
+        p = self.plan(pr(author=quiet, reviews=approval, comments=asked), None)
+        self.assertEqual((p["requests"], p["comment"], p["flags"], p["state"]), ([], None, ["accountability"], "waiting"))
 
     def test_state_between_runs(self):
         import json, tempfile
